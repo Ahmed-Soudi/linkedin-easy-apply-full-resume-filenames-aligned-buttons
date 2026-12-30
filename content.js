@@ -155,7 +155,9 @@
   // It relies on visible filename text, accessible selection controls, and
   // measured layout relationships instead of LinkedIn's generated class names.
   const SELECTION_SELECTOR =
-    'input[type="radio"], [role="radio"], [aria-checked], [aria-selected="true"]';
+    'input[type="radio"], [role="radio"], [aria-checked], [aria-selected="true"], ' +
+    'button[aria-label*="select" i], [role="button"][aria-label*="select" i], ' +
+    'button[title*="select" i]';
   const MODAL_SELECTOR =
     'dialog[open], [role="dialog"], [aria-modal="true"], [data-testid="dialog"]';
   const DOWNLOAD_CANDIDATE_SELECTOR =
