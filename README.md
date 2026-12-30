@@ -4,25 +4,27 @@ A lightweight Chrome/Chromium extension that expands resume filenames and aligns
 
 ## Version 1.1.0
 
-Replaces the brittle Easy Apply selectors with an adaptive layout engine. It discovers visible filenames by their actual text, title, or accessible name; identifies the corresponding selection control through native/ARIA semantics; and locates each résumé row by finding the nearest shared ancestor containing exactly one filename and one selection control. It then measures the row and its ancestors, expanding only containers narrower than their parent. The engine does not depend on LinkedIn-generated CSS classes, `33.6rem`, `data-sdui-screen`, or a particular fieldset structure.
+Replaces the Easy Apply selectors tied to LinkedIn's generated classes and fixed widths with an adaptive layout engine. It finds visible PDF/DOC/DOCX filenames from their text, title, or accessible name; pairs each filename with its nearest native or ARIA selection control; and identifies the row through their shared ancestor. It measures the row and its parent containers, expanding only the constrained parts of the layout.
 
-The scanner re-runs when LinkedIn inserts, replaces, or restyles content. It discovers and observes all reachable open Shadow DOM roots instead of relying on a single host ID. A DOM marker allows version verification:
+The scanner watches DOM insertions, class/style/ARIA changes, window resizing, and dynamically loaded content. It discovers all reachable **open Shadow DOM roots**, not just a specific LinkedIn host element. It does not depend on `33.6rem`, `data-sdui-screen`, generated class names, or a particular fieldset structure.
+
+**Live diagnostics:** open DevTools Console on a LinkedIn Jobs page and run:
 
 ```js
-document.documentElement.getAttribute("data-li-resume-layout-fix-version")
+({
+  version: document.documentElement.getAttribute("data-li-resume-layout-fix-version"),
+  cards: document.documentElement.getAttribute("data-li-resume-layout-fix-cards"),
+  roots: document.documentElement.getAttribute("data-li-resume-layout-fix-roots")
+})
 ```
 
-Expected result: `1.1.0`.
+Expected version: `1.1.0`. The card count should be greater than zero while the Easy Apply résumé picker is open. A zero count means the current page's résumé names or selection controls are not exposed in a form the detector can recognize; it is a useful signal to capture that page's HTML.
 
-No selector-based approach can guarantee compatibility with arbitrary future changes, and closed Shadow DOM cannot be inspected by a page content script. This version is designed to survive structural and class-name changes by relying on visible content, accessibility semantics, and layout measurements. It still needs a live LinkedIn test against the current Easy Apply dialog.
+No extension can guarantee compatibility with arbitrary future redesigns. This version is designed to tolerate changes to class names, nesting, fixed widths, dialog roles, and open Shadow DOM placement. It cannot inspect closed Shadow DOM or recover a filename if LinkedIn removes it from both visible text and accessible attributes. Live verification on the current LinkedIn dialog is still required.
 
 ## Version 1.0.6
 
-Adds **`easy-apply-fallback.css`**, a second, JavaScript-independent way to format LinkedIn Easy Apply's SDUI resume cards. It targets the inline `33.6rem` resume-card width found in captured LinkedIn markup (only within Easy Apply's resume radio group), expands each card to 100%, and keeps filenames on a single line with download icons and radio controls aligned to the right. It applies automatically as cards are loaded, even if the JavaScript resume-card detector misses a variant.
-
-This is a preventive fallback; the CSS was checked in local Chromium against an isolated resume-picker subtree from earlier LinkedIn HTML. It has not yet been verified on the specific Nasoft.eg job page.
-
-When troubleshooting, confirm that Chrome is loading **v1.0.6** from the intended unpacked directory under `chrome://extensions/`, reload the extension and refresh LinkedIn. If the issue persists, inspect whether the Easy Apply resume cards are still under `[data-sdui-screen*="EasyApply"] fieldset[role="radiogroup"]`.
+Introduced a CSS-only fallback for the fixed-width Easy Apply cards. That fallback was removed in v1.1.0 because it depended on a particular LinkedIn SDUI attribute, fieldset, and inline width. The adaptive DOM engine supersedes it.
 
 ## Version 1.0.5
 
@@ -67,7 +69,7 @@ Extremely long names can scroll horizontally within the filename area. Hover ove
 
 ## Update the extension
 
-If installed from a Git clone, run `git pull` from the clone folder. If installed from a ZIP, download and extract the newest repo files into the folder originally loaded into Chrome. Go to `chrome://extensions/`, click the extension's **Reload** button, then refresh LinkedIn.
+If installed from a Git clone, run `git pull origin main` from the clone folder. For example, in Windows CMD: `cd /d "C:\\path\\to\\linkedin-easy-apply-full-resume-filenames-aligned-buttons" && git pull origin main`. Then go to `chrome://extensions/`, click the extension's **Reload** button, and refresh LinkedIn.
 
 Unpacked Chrome extensions **do not automatically update from GitHub**.
 
@@ -97,7 +99,7 @@ Git must be installed and GitHub authentication configured before pushing.
 - Easy Apply styling is injected into each document/open Shadow DOM root and is driven by adaptive DOM markers. The old fixed-width fallback stylesheet is no longer loaded.
 - `tests/fixture.html`: Local smoke-test page for the original Easy Apply layout.
 - `tests/fixture-easy-apply-variants.html`: Alternative Easy Apply markup regression fixture.
-- `tests/fixture-css-fallback.html`: CSS-only regression for the narrow `33.6rem` cards, aligned download buttons and dynamically added resumes.
+- `tests/fixture-adaptive-dom.html`: Regression fixture with generic markup, no LinkedIn-generated classes, variable narrow widths, native/ARIA selection controls, dynamic uploads, and an open Shadow DOM dialog.
 - `tests/fixture-settings.html`: Local smoke-test page for the newer saved-resumes dialog, expansion, and uploads.
 - `tests/fixture-legacy-settings.html`: Regression test for the older saved-resumes Artdeco markup provided by LinkedIn.
 - `tests/fixture-shadow-settings.html`: Browser regression test for the actual open Shadow DOM boundary, dynamic uploads, modal width, and full filenames.
@@ -109,7 +111,7 @@ The extension runs only on `https://www.linkedin.com/jobs/*`. It only reads the 
 
 ## Limitations
 
-LinkedIn may change its HTML. Easy Apply searches for resume filenames and native/custom radio controls within supported application dialogs, rather than requiring one particular `p > span` filename structure. Saved-resume settings is supported in two forms: a newer dialog identified by its heading, and a legacy dialog identified by its stable Artdeco resume-card classes. The legacy layout includes H3 filename elements inside an open Shadow DOM. The extension injects scoped styles into that shadow root. Both modes support newly added cards. Changes to these HTML structures may require maintenance.
+LinkedIn may change its HTML. Easy Apply searches for visible resume filenames and native/ARIA selection controls by semantic content and their measured layout relationship. It does not require a particular filename tag, CSS class, fieldset, or fixed card width. Saved-resume settings is supported in two forms: a newer dialog identified by its heading, and a legacy dialog identified by its stable Artdeco resume-card classes. The legacy layout includes H3 filename elements inside an open Shadow DOM. The extension injects scoped styles into that shadow root. Both modes support newly added cards. Changes to these HTML structures may require maintenance.
 
 You can open the two local fixture pages in Chrome to check the representative Easy Apply and saved-resume layouts. These are simulated pages, not a replacement for testing against LinkedIn itself.
 
