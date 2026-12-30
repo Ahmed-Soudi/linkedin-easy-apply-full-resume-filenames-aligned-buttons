@@ -14,46 +14,41 @@
   const STYLE_ID = "li-easy-apply-resume-layout-css";
 
   const css = `
-    [data-li-resume-card] {
-      width: 100% !important;
-      max-width: 100% !important;
-      box-sizing: border-box !important;
+    /* Easy Apply: semantic and geometry-based, not LinkedIn class-based. */
+    [data-li-auto-card] {
       display: flex !important;
       align-items: center !important;
+      width: 100% !important;
+      max-width: 100% !important;
+      min-width: 0 !important;
+      box-sizing: border-box !important;
     }
-    [data-li-resume-main] {
+    [data-li-auto-width] {
+      width: 100% !important;
+      max-width: 100% !important;
+      min-width: 0 !important;
+      box-sizing: border-box !important;
+    }
+    [data-li-auto-main] {
       display: flex !important;
       align-items: center !important;
       flex: 1 1 auto !important;
-      min-width: 0 !important;
-    }
-    [data-li-resume-clickable] {
-      flex: 1 1 auto !important;
-      min-width: 0 !important;
-    }
-    [data-li-resume-download] {
-      margin-left: auto !important;
-      margin-right: 16px !important;
-      flex: 0 0 auto !important;
-    }
-    [data-li-resume-radio] {
-      margin-left: auto !important;
-      flex: 0 0 auto !important;
-    }
-    [data-li-resume-width] {
-      width: 100% !important;
-      max-width: 100% !important;
-      box-sizing: border-box !important;
-    }
-    [data-li-resume-text-ancestor] {
       min-width: 0 !important;
       max-width: none !important;
-      overflow: visible !important;
-      -webkit-line-clamp: unset !important;
     }
-    [data-li-resume-filename] {
+    [data-li-auto-control] {
+      margin-left: auto !important;
+      flex: 0 0 auto !important;
+    }
+    [data-li-auto-download] {
+      margin-left: auto !important;
+      margin-right: 12px !important;
+      flex: 0 0 auto !important;
+    }
+    [data-li-auto-name] {
       display: block !important;
-      width: auto !important;
+      width: 100% !important;
+      min-width: 0 !important;
       max-width: 100% !important;
       white-space: nowrap !important;
       overflow-x: auto !important;
@@ -62,13 +57,15 @@
       overflow-wrap: normal !important;
       word-break: normal !important;
       -webkit-line-clamp: unset !important;
+      scrollbar-width: none !important;
     }
-    [data-li-resume-filename] span,
-    [data-li-resume-filename] strong,
-    [data-li-resume-filename] b {
-      white-space: nowrap !important;
+    [data-li-auto-name]::-webkit-scrollbar {
+      display: none !important;
+    }
+    [data-li-auto-name-wrap] {
+      min-width: 0 !important;
+      max-width: 100% !important;
       overflow: visible !important;
-      text-overflow: clip !important;
       -webkit-line-clamp: unset !important;
     }
 
@@ -154,120 +151,232 @@
     if (style.textContent !== css) style.textContent = css;
   }
 
-  // A LinkedIn release can render a filename as a direct P text node,
-  // an inner SPAN, an H3, or another leaf element. Match the filename itself
-  // rather than relying on one particular element nesting.
-  function filenameElements(container) {
-    const elements = Array.from(container.querySelectorAll(
-      'p, span, h3, h4, strong, b, label, div'
-    ));
-    return elements.filter((element) => {
-      const name = element.textContent.trim();
-      if (!FILE_EXTENSION.test(name) || name.length < 9 || name.length > 260) {
-        return false;
-      }
-      if (name.includes('\n') || /^(download|show options for)\s/i.test(name)) {
-        return false;
-      }
-      if (element.closest('a[href*="/ambry/"]')) return false;
-      // Reject wrapper elements when an inner element contains the filename.
-      return !Array.from(element.children).some((child) =>
-        FILE_EXTENSION.test(child.textContent.trim())
-      );
-    });
+  // Adaptive Easy Apply detection.
+  // It relies on visible filename text, accessible selection controls, and
+  // measured layout relationships instead of LinkedIn's generated class names.
+  const SELECTION_SELECTOR =
+    'input[type="radio"], [role="radio"], [aria-checked], [aria-selected="true"]';
+  const MODAL_SELECTOR =
+    'dialog[open], [role="dialog"], [aria-modal="true"], [data-testid="dialog"]';
+  const DOWNLOAD_CANDIDATE_SELECTOR =
+    'a[href*="/ambry/"], a[download], button[aria-label*="download" i], ' +
+    '[role="button"][aria-label*="download" i], [title*="download" i]';
+
+  function isVisibleElement(element) {
+    if (!element || !element.isConnected || !element.getClientRects().length) return false;
+    const style = window.getComputedStyle(element);
+    return style.display !== "none" && style.visibility !== "hidden";
   }
 
-  const RADIO_SELECTOR = 'input[type="radio"], [role="radio"]';
-  const CARD_LIMIT_SELECTOR = 'fieldset, [role="radiogroup"]';
+  function filenameFromValue(value) {
+    const text = String(value || "").replace(/\u00a0/g, " ").trim();
+    if (!text || text.length > 320 ||
+        /^(?:show options for|download|select|choose)\b/i.test(text)) return null;
 
-  function findEasyApplyCard(control, boundary) {
+    const match = text.match(/(?:^|[\s:])([^/\\\r\n]{1,260}\.(?:pdf|docx?))\s*$/i);
+    if (!match) return null;
+
+    let name = match[1].trim();
+    name = name.replace(/^PDF\s+/i, "");
+    name = name.replace(/^(?:(?:resume|file|document)\s*[:\-]\s*)/i, "");
+    if (name.length < 8 || name.length > 260 ||
+        /^(?:show options for|download|select|choose)\b/i.test(name)) return null;
+    return name;
+  }
+
+  function directText(element) {
+    return Array.from(element.childNodes)
+      .filter((node) => node.nodeType === Node.TEXT_NODE)
+      .map((node) => node.nodeValue || "")
+      .join(" ")
+      .trim();
+  }
+
+  function filenameForElement(element) {
+    const candidates = [
+      directText(element),
+      element.getAttribute("title"),
+      element.getAttribute("aria-label"),
+      element.textContent
+    ];
+    for (const candidate of candidates) {
+      const name = filenameFromValue(candidate);
+      if (name) return name;
+    }
+    return null;
+  }
+
+  function findFilenameElements(root) {
+    const found = [];
+    for (const element of root.querySelectorAll("*")) {
+      if (!isVisibleElement(element) ||
+          element.matches(SELECTION_SELECTOR) ||
+          element.closest('a[href*="/ambry/"]')) continue;
+
+      const name = filenameForElement(element);
+      if (!name) continue;
+
+      // Prefer the deepest element that actually owns the filename.
+      const duplicateChild = Array.from(element.children).some((child) =>
+        filenameForElement(child) === name
+      );
+      if (duplicateChild) continue;
+
+      found.push({ element, name });
+    }
+    return found;
+  }
+
+  function selectionControls(container) {
+    const candidates = Array.from(container.querySelectorAll(SELECTION_SELECTOR))
+      .filter((element) => {
+        if (isVisibleElement(element)) return true;
+        // Native radio inputs can be visually hidden while their label remains visible.
+        return element.matches('input[type="radio"]') &&
+          isVisibleElement(element.parentElement);
+      });
+
+    // Avoid counting a native input twice when it is wrapped by an ARIA radio.
+    return candidates.filter((element) =>
+      !candidates.some((other) => other !== element && other.contains(element))
+    );
+  }
+
+  function hasResumeContext(element) {
+    const text = element.innerText || element.textContent || "";
+    return /\bresume\b/i.test(text);
+  }
+
+  function findPickerScope(filenameElement, root) {
+    const semanticModal = filenameElement.closest(MODAL_SELECTOR);
+    if (semanticModal && isVisibleElement(semanticModal) &&
+        hasResumeContext(semanticModal)) return semanticModal;
+
+    // Fallback for a redesigned modal that drops dialog roles: locate the
+    // smallest visible ancestor that contains the Resume heading, filenames,
+    // and selection controls.
+    for (let element = filenameElement.parentElement;
+         element && element !== root;
+         element = element.parentElement) {
+      if (!isVisibleElement(element) || !hasResumeContext(element)) continue;
+
+      const names = findFilenameElements(element);
+      const controls = selectionControls(element);
+      const rect = element.getBoundingClientRect();
+      if (names.length && controls.length &&
+          rect.width >= 280 && rect.height >= 100) return element;
+    }
+    return null;
+  }
+
+  function directChildBranch(ancestor, descendant) {
+    let branch = descendant;
+    while (branch && branch.parentElement !== ancestor) {
+      branch = branch.parentElement;
+    }
+    return branch && branch.parentElement === ancestor ? branch : null;
+  }
+
+  function findCardForFilename(entry, scope) {
     let fallback = null;
-    for (let node = control.parentElement;
-         node && node !== boundary;
-         node = node.parentElement) {
-      if (node.matches(CARD_LIMIT_SELECTOR)) break;
-      const controls = node.querySelectorAll(RADIO_SELECTOR);
-      if (controls.length > 1) break;
-      if (controls.length !== 1 || controls[0] !== control) continue;
+    for (let element = entry.element.parentElement;
+         element && element !== scope;
+         element = element.parentElement) {
+      if (!isVisibleElement(element)) continue;
 
-      const names = filenameElements(node);
-      if (names.length !== 1) continue;
-      const filename = names[0];
-      const branches = Array.from(node.children);
-      const filenameBranch = branches.find((child) => child.contains(filename));
-      const controlBranch = branches.find((child) => child.contains(control));
-      const result = { card: node, filename, control,
-                       filenameBranch, controlBranch };
+      const names = findFilenameElements(element);
+      const controls = selectionControls(element);
+      if (names.length > 1 || controls.length > 1) break;
 
-      // Prefer the actual two-column résumé card rather than an inner wrapper.
-      if (filenameBranch && controlBranch &&
-          filenameBranch !== controlBranch) return result;
-      fallback ??= result;
+      if (names.length !== 1 || names[0].element !== entry.element ||
+          controls.length !== 1) continue;
+
+      const rect = element.getBoundingClientRect();
+      if (rect.width < 160 || rect.height < 35 || rect.height > 220) continue;
+
+      const nameBranch = directChildBranch(element, entry.element);
+      const controlBranch = directChildBranch(element, controls[0]);
+      const result = {
+        card: element,
+        control: controls[0],
+        nameBranch,
+        controlBranch
+      };
+      fallback = result;
+
+      // Prefer the row where the filename and radio occupy separate columns.
+      if (nameBranch && controlBranch && nameBranch !== controlBranch) return result;
     }
     return fallback;
   }
 
-  function fixEasyApplyCard(control, boundary) {
-    const result = findEasyApplyCard(control, boundary);
-    if (!result) return;
+  function markAttribute(element, name) {
+    if (element && !element.hasAttribute(name)) element.setAttribute(name, "");
+  }
 
-    const { card, filename, filenameBranch, controlBranch } = result;
-    const nameBlock = filename.closest('p, h3, h4') || filename;
-    card.setAttribute('data-li-resume-card', '');
-    nameBlock.setAttribute('data-li-resume-filename', '');
-    filename.title = filename.textContent.trim();
+  function applyAdaptiveCard(entry, result, scope) {
+    const { card, control, nameBranch, controlBranch } = result;
+    markAttribute(card, "data-li-auto-card");
+    markAttribute(entry.element, "data-li-auto-name");
+    entry.element.title = entry.name;
 
-    const main = filenameBranch && filenameBranch !== controlBranch
-      ? filenameBranch : null;
-    const radioContainer = controlBranch && controlBranch !== filenameBranch
-      ? controlBranch : null;
-
-    if (main) main.setAttribute('data-li-resume-main', '');
-    if (radioContainer) radioContainer.setAttribute('data-li-resume-radio', '');
-    const clickable = filename.closest('[role="button"]');
-    if (clickable && card.contains(clickable)) {
-      clickable.setAttribute('data-li-resume-clickable', '');
+    if (nameBranch && nameBranch !== controlBranch) {
+      markAttribute(nameBranch, "data-li-auto-main");
     }
-    const download = card.querySelector(DOWNLOAD_SELECTOR);
-    if (download) download.setAttribute('data-li-resume-download', '');
-
-    for (let parent = nameBlock.parentElement, level = 0;
-         parent && parent !== card && level < 4;
-         parent = parent.parentElement, level++) {
-      parent.setAttribute('data-li-resume-text-ancestor', '');
+    if (controlBranch && controlBranch !== nameBranch) {
+      markAttribute(controlBranch, "data-li-auto-control");
+    } else {
+      markAttribute(control, "data-li-auto-control");
     }
 
-    // LinkedIn sometimes puts the 33.6rem fixed width on an outer wrapper,
-    // not the row that holds the filename and selection circle.
-    for (let ancestor = card;
-         ancestor && ancestor !== boundary && !ancestor.matches(CARD_LIMIT_SELECTOR);
-         ancestor = ancestor.parentElement) {
-      const inlineWidth = ancestor.style?.width || '';
-      if (!/^\d+(?:\.\d+)?(?:rem|px)$/.test(inlineWidth)) continue;
-      if (ancestor.querySelectorAll(RADIO_SELECTOR).length !== 1) break;
-      ancestor.setAttribute('data-li-resume-width', '');
+    for (const parent of entry.element.parentElement
+      ? [entry.element.parentElement] : []) {
+      markAttribute(parent, "data-li-auto-name-wrap");
+    }
+    for (let parent = entry.element.parentElement;
+         parent && parent !== card;
+         parent = parent.parentElement) {
+      markAttribute(parent, "data-li-auto-name-wrap");
+    }
+
+    // Download controls are optional for newly uploaded resumes.
+    for (const download of card.querySelectorAll(DOWNLOAD_CANDIDATE_SELECTOR)) {
+      markAttribute(download, "data-li-auto-download");
+    }
+
+    // Expand the card and only those ancestors that are actually narrower
+    // than their parent. Stop at the picker boundary, never widen the page.
+    let element = card;
+    for (let depth = 0; element && element !== scope && depth < 10; depth++) {
+      markAttribute(element, "data-li-auto-width");
+      const parent = element.parentElement;
+      if (!parent || parent === scope) break;
+
+      const currentWidth = element.getBoundingClientRect().width;
+      const parentWidth = parent.getBoundingClientRect().width;
+      const maxWidth = window.getComputedStyle(element).maxWidth;
+      const constrained = parentWidth > currentWidth + 24 ||
+        (maxWidth !== "none" && maxWidth !== "100%");
+      if (!constrained) break;
+      element = parent;
     }
   }
 
   function scanEasyApply(root = document) {
-    const dialogs = Array.from(root.querySelectorAll(
-      'dialog[open], [role="dialog"], [data-testid="dialog"]'
-    ));
-    for (const dialog of new Set(dialogs)) {
-      if (dialog.tagName === 'DIALOG' && !dialog.open) continue;
-      if (!dialog.querySelector(RADIO_SELECTOR)) continue;
-      if (!filenameElements(dialog).length) continue;
+    const filenames = findFilenameElements(root);
+    if (!filenames.length) return;
 
-      const resumeText = dialog.textContent;
-      const isResumePicker = /select or upload a resume/i.test(resumeText) ||
-        !!dialog.querySelector('fieldset[role="radiogroup"]') ||
-        !!dialog.querySelector('[data-sdui-screen*="EasyApply"]');
-      if (!isResumePicker) continue;
+    const processed = new WeakSet();
+    for (const entry of filenames) {
+      const scope = findPickerScope(entry.element, root);
+      if (!scope) continue;
+
+      const result = findCardForFilename(entry, scope);
+      if (!result || processed.has(result.card)) continue;
 
       ensureStyles(root);
-      for (const control of dialog.querySelectorAll(RADIO_SELECTOR)) {
-        fixEasyApplyCard(control, dialog);
-      }
+      applyAdaptiveCard(entry, result, scope);
+      processed.add(result.card);
     }
   }
 
@@ -430,37 +539,53 @@
     }
   }
 
-  let shadowObserver = null;
-  let observedShadowRoot = null;
+  // Observe the document and every reachable open Shadow DOM root. LinkedIn
+  // has moved parts of Jobs between roots before; the scanner is not tied to
+  // a single host element such as #interop-outlet.
+  const observedRoots = new WeakSet();
 
-  function observeLinkedInShadowRoot() {
-    const shadowRoot = document.querySelector('#interop-outlet')?.shadowRoot;
-    if (!shadowRoot || shadowRoot === observedShadowRoot) return shadowRoot;
-    shadowObserver?.disconnect();
-    observedShadowRoot = shadowRoot;
-    shadowObserver = new MutationObserver(scheduleScan);
-    shadowObserver.observe(shadowRoot, {
+  function observeRoot(root) {
+    if (observedRoots.has(root)) return;
+    const target = root.nodeType === Node.DOCUMENT_NODE
+      ? root.documentElement : root;
+    if (!target) return;
+
+    const observer = new MutationObserver(scheduleScan);
+    observer.observe(target, {
       childList: true,
       subtree: true,
       attributes: true,
-      attributeFilter: ['open', 'hidden', 'aria-expanded']
+      attributeFilter: [
+        "class", "style", "role", "title", "aria-label",
+        "aria-checked", "aria-selected", "aria-expanded",
+        "aria-modal", "hidden", "open"
+      ]
     });
-    return shadowRoot;
+    observedRoots.add(root);
+  }
+
+  function collectOpenRoots(root, output = []) {
+    output.push(root);
+    for (const element of root.querySelectorAll("*")) {
+      if (element.shadowRoot) collectOpenRoots(element.shadowRoot, output);
+    }
+    return output;
   }
 
   function scan() {
-    scanEasyApply();
-
-    fixSettingsDialog();
-    fixLegacySavedResumeDialog();
-
-    // The legacy Jobs modal is rendered inside declarative Shadow DOM.
-    // document.querySelector cannot see elements across that boundary.
-    const shadowRoot = observeLinkedInShadowRoot();
-    if (shadowRoot) {
-      fixLegacySavedResumeDialog(shadowRoot);
-      scanEasyApply(shadowRoot);
+    const roots = collectOpenRoots(document);
+    for (const root of roots) {
+      observeRoot(root);
+      scanEasyApply(root);
+      fixLegacySavedResumeDialog(root);
     }
+    fixSettingsDialog();
+
+    // Expose a simple DOM marker so the installed version can be verified
+    // from DevTools without relying on console messages.
+    document.documentElement.setAttribute(
+      "data-li-resume-layout-fix-version", "1.1.0"
+    );
   }
 
   let scanScheduled = false;
