@@ -318,7 +318,9 @@
     const { card, control, nameBranch, controlBranch } = result;
     markAttribute(card, "data-li-auto-card");
     markAttribute(entry.element, "data-li-auto-name");
-    entry.element.title = entry.name;
+    if (entry.element.getAttribute("title") !== entry.name) {
+      entry.element.setAttribute("title", entry.name);
+    }
 
     if (nameBranch && nameBranch !== controlBranch) {
       markAttribute(nameBranch, "data-li-auto-main");
@@ -348,16 +350,19 @@
     // than their parent. Stop at the picker boundary, never widen the page.
     let element = card;
     for (let depth = 0; element && element !== scope && depth < 10; depth++) {
-      markAttribute(element, "data-li-auto-width");
       const parent = element.parentElement;
-      if (!parent || parent === scope) break;
-
       const currentWidth = element.getBoundingClientRect().width;
-      const parentWidth = parent.getBoundingClientRect().width;
+      const parentWidth = parent ? parent.getBoundingClientRect().width : currentWidth;
       const maxWidth = window.getComputedStyle(element).maxWidth;
       const constrained = parentWidth > currentWidth + 24 ||
         (maxWidth !== "none" && maxWidth !== "100%");
-      if (!constrained) break;
+
+      if (depth === 0 || constrained) {
+        markAttribute(element, "data-li-auto-width");
+      }
+      if (!parent || parent === scope) break;
+      // Even if the card matches its immediate wrapper, that wrapper itself
+      // may be the element constrained to a narrow fixed width.
       element = parent;
     }
   }
@@ -542,10 +547,10 @@
   // Observe the document and every reachable open Shadow DOM root. LinkedIn
   // has moved parts of Jobs between roots before; the scanner is not tied to
   // a single host element such as #interop-outlet.
-  const observedRoots = new WeakSet();
+  const rootObservers = new WeakMap();
 
   function observeRoot(root) {
-    if (observedRoots.has(root)) return;
+    if (rootObservers.has(root)) return;
     const target = root.nodeType === Node.DOCUMENT_NODE
       ? root.documentElement : root;
     if (!target) return;
@@ -556,12 +561,12 @@
       subtree: true,
       attributes: true,
       attributeFilter: [
-        "class", "style", "role", "title", "aria-label",
+        "class", "role", "aria-label",
         "aria-checked", "aria-selected", "aria-expanded",
         "aria-modal", "hidden", "open"
       ]
     });
-    observedRoots.add(root);
+    rootObservers.set(root, observer);
   }
 
   function collectOpenRoots(root, output = []) {
@@ -599,13 +604,6 @@
   }
 
   scan();
-  const observer = new MutationObserver(scheduleScan);
-  observer.observe(document.documentElement, {
-    childList: true,
-    subtree: true,
-    attributes: true,
-    attributeFilter: ["open", "hidden", "aria-expanded"]
-  });
   // Covers controls that reveal already-rendered resumes without inserting nodes.
   document.addEventListener("click", scheduleScan, true);
 })();
