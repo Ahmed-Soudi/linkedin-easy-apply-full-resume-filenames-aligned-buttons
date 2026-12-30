@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Adaptive resume layout regression</title>
+<style>
+  body{font:15px Arial,sans-serif;background:#eee;margin:20px}
+  .simulated-modal{width:880px;max-width:95vw;min-height:420px;margin:auto;padding:20px;background:white;box-sizing:border-box}
+  .narrow-row{display:flex;align-items:center;width:380px;max-width:380px;min-height:62px;margin:10px 0;padding:8px;border:1px solid #ccc;box-sizing:border-box}
+  .narrow-main{display:flex;align-items:center;min-width:0}
+  .click-target{display:flex;align-items:center;min-width:0}
+  .pdf{background:#c13;color:white;padding:15px 10px;margin-right:8px}
+  .filename{display:block;max-width:190px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin:0}
+  .date{font-size:12px;color:#666;margin:3px 0 0}
+  .radio-column{margin-left:auto}
+  .download{padding:6px}
+  #result{font-weight:bold}
+</style>
+<script defer src="../content.js"></script>
+</head>
+<body>
+<div class="simulated-modal" id="picker">
+  <h2>Apply to Example Company</h2>
+  <h3>Resume*</h3>
+  <p>Select or upload a resume in DOC, DOCX, or PDF format that is less than 2MB</p>
+  <div id="resume-list">
+    <div class="narrow-row">
+      <div class="narrow-main">
+        <div class="click-target"><span class="pdf">PDF</span><div>
+          <p class="filename"><span>Ahmed_Soudi_Digital_Marketing_Lead_Generation_Specialist_CV.pdf</span></p>
+          <p class="date">11/7/2026</p>
+        </div></div>
+        <a class="download" href="/ambry/a" aria-label="Download resume">⇩</a>
+      </div>
+      <div class="radio-column"><input type="radio" name="resume"></div>
+    </div>
+    <div class="narrow-row" style="max-width:420px">
+      <div class="narrow-main">
+        <div class="click-target"><span class="pdf">PDF</span><div>
+          <p class="filename" title="Ahmed_Soudi_Social_Media_Manager_CV.pdf">Ahmed_Soudi_Social_Media_Manager_CV.pdf</p>
+          <p class="date">11/8/2026</p>
+        </div></div>
+        <a class="download" href="/ambry/b" aria-label="Download resume">⇩</a>
+      </div>
+      <div class="radio-column"><span role="radio" aria-checked="false" tabindex="0">○</span></div>
+    </div>
+    <div class="narrow-row">
+      <div class="narrow-main">
+        <div class="click-target"><span class="pdf">PDF</span><div>
+          <p class="filename">Ahmed_Soudi_Social_Media_Specialist_CV.pdf</p>
+          <p class="date">11/9/2026</p>
+        </div></div>
+        <a class="download" href="/ambry/c" aria-label="Download resume">⇩</a>
+      </div>
+      <div class="radio-column"><button type="button" aria-label="Select resume">○</button></div>
+    </div>
+  </div>
+  <button id="add" type="button">Simulate newly uploaded resume</button>
+  <p id="result">Checking…</p>
+</div>
+<div id="shadow-host">
+  <template shadowrootmode="open">
+    <style>
+      .shadow-modal{width:820px;max-width:95vw;padding:18px;background:#fff}
+      .shadow-row{display:flex;width:390px;min-height:60px;border:1px solid #ccc;padding:8px;box-sizing:border-box}
+      .shadow-name{max-width:200px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+    </style>
+    <div class="shadow-modal" role="dialog" aria-modal="true">
+      <h2>Apply to Shadow Company</h2><h3>Resume*</h3>
+      <div class="shadow-row">
+        <div><span class="shadow-name">Ahmed_Soudi_Shadow_DOM_Test_CV.pdf</span></div>
+        <div><span role="radio" aria-checked="false">○</span></div>
+      </div>
+    </div>
+  </template>
+</div>
+<script>
+document.addEventListener("DOMContentLoaded",()=>{
+  const host=document.getElementById("shadow-host");
+  const check=()=>{
+    const main=[...document.querySelectorAll("#resume-list .narrow-row")];
+    const shadow=host.shadowRoot;
+    const shadowRow=shadow.querySelector(".shadow-row");
+    const rows=[...main,shadowRow];
+    const widthOK=rows.every(row=>row.getBoundingClientRect().width>700);
+    const cardsOK=rows.every(row=>row.hasAttribute("data-li-auto-card"));
+    const namesOK=[...document.querySelectorAll("#resume-list .filename"),shadow.querySelector(".shadow-name")]
+      .every(n=>getComputedStyle(n).whiteSpace==="nowrap"&&getComputedStyle(n).textOverflow==="clip");
+    document.getElementById("result").textContent=widthOK&&cardsOK&&namesOK
+      ? "PASS: semantic detection, measured widths, ARIA/native controls, Shadow DOM"
+      : "FAIL: width="+widthOK+", cards="+cardsOK+", names="+namesOK+
+        ", markers="+rows.map(r=>r.hasAttribute("data-li-auto-card")).join(",");
+  };
+  document.getElementById("add").addEventListener("click",()=>{
+    const row=document.querySelector(".narrow-row").cloneNode(true);
+    row.querySelector(".filename span").textContent="Ahmed_Soudi_Newly_Uploaded_Digital_Marketing_Assistant_Manager_CV.pdf";
+    row.querySelector("input").name="resume-new";
+    document.getElementById("resume-list").appendChild(row);
+    setTimeout(check,500);
+  });
+  setTimeout(check,800);
+});
+</script>
+</body>
+</html>
