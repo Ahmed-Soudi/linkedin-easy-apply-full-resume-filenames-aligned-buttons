@@ -2,6 +2,20 @@
 
 A lightweight Chrome/Chromium extension that expands resume filenames and aligns controls in both LinkedIn Easy Apply and the saved-resumes list under LinkedIn Jobs.
 
+## Version 1.1.0
+
+Replaces the brittle Easy Apply selectors with an adaptive layout engine. It discovers visible filenames by their actual text, title, or accessible name; identifies the corresponding selection control through native/ARIA semantics; and locates each résumé row by finding the nearest shared ancestor containing exactly one filename and one selection control. It then measures the row and its ancestors, expanding only containers narrower than their parent. The engine does not depend on LinkedIn-generated CSS classes, `33.6rem`, `data-sdui-screen`, or a particular fieldset structure.
+
+The scanner re-runs when LinkedIn inserts, replaces, or restyles content. It discovers and observes all reachable open Shadow DOM roots instead of relying on a single host ID. A DOM marker allows version verification:
+
+```js
+document.documentElement.getAttribute("data-li-resume-layout-fix-version")
+```
+
+Expected result: `1.1.0`.
+
+No selector-based approach can guarantee compatibility with arbitrary future changes, and closed Shadow DOM cannot be inspected by a page content script. This version is designed to survive structural and class-name changes by relying on visible content, accessibility semantics, and layout measurements. It still needs a live LinkedIn test against the current Easy Apply dialog.
+
 ## Version 1.0.6
 
 Adds **`easy-apply-fallback.css`**, a second, JavaScript-independent way to format LinkedIn Easy Apply's SDUI resume cards. It targets the inline `33.6rem` resume-card width found in captured LinkedIn markup (only within Easy Apply's resume radio group), expands each card to 100%, and keeps filenames on a single line with download icons and radio controls aligned to the right. It applies automatically as cards are loaded, even if the JavaScript resume-card detector misses a variant.
@@ -80,7 +94,7 @@ Git must be installed and GitHub authentication configured before pushing.
 
 - `manifest.json`: Chrome Manifest V3; no extra permissions.
 - `content.js`: DOM-based layout adjustments and a MutationObserver for new resume cards.
-- `easy-apply-fallback.css`: CSS-only layout fallback for Easy Apply radio-group cards.
+- Easy Apply styling is injected into each document/open Shadow DOM root and is driven by adaptive DOM markers. The old fixed-width fallback stylesheet is no longer loaded.
 - `tests/fixture.html`: Local smoke-test page for the original Easy Apply layout.
 - `tests/fixture-easy-apply-variants.html`: Alternative Easy Apply markup regression fixture.
 - `tests/fixture-css-fallback.html`: CSS-only regression for the narrow `33.6rem` cards, aligned download buttons and dynamically added resumes.
