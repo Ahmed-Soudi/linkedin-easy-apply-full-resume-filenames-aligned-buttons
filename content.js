@@ -590,8 +590,16 @@
 
     // Expose a simple DOM marker so the installed version can be verified
     // from DevTools without relying on console messages.
+    const enhancedCards = roots.reduce((total, root) =>
+      total + root.querySelectorAll("[data-li-auto-card]").length, 0);
     document.documentElement.setAttribute(
       "data-li-resume-layout-fix-version", "1.1.0"
+    );
+    document.documentElement.setAttribute(
+      "data-li-resume-layout-fix-cards", String(enhancedCards)
+    );
+    document.documentElement.setAttribute(
+      "data-li-resume-layout-fix-roots", String(roots.length)
     );
   }
 
