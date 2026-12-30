@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "LinkedIn Easy Apply - Full Resume Filenames & Aligned Buttons",
-  "version": "1.0.6",
-  "description": "Display full resume filenames and align controls in LinkedIn Easy Apply and saved resumes, with a CSS fallback for changing layouts.",
+  "version": "1.1.0",
+  "description": "Adaptive LinkedIn resume filename layout: detects resume files and selection controls by semantics and measured geometry, across page and open Shadow DOM.",
   "content_scripts": [
     {
       "matches": [
@@ -11,10 +11,7 @@
       "js": [
         "content.js"
       ],
-      "run_at": "document_idle",
-      "css": [
-        "easy-apply-fallback.css"
-      ]
+      "run_at": "document_idle"
     }
   ]
 }
